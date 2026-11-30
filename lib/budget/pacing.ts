@@ -60,7 +60,11 @@ export function expectedSpending(
   } else {
     expected = netRecurring + Math.max(0, c.baseBudget - netRecurring) * fraction
   }
-  return expected + (includeRollover ? c.rollover : 0)
+  // Pace never runs ahead of the budget itself: when this month's recurring
+  // bills come in above their usual amount, "expected" would otherwise end up
+  // above the budget and report "on track" while the category is over budget.
+  const budget = c.baseBudget + (includeRollover ? c.rollover : 0)
+  return Math.min(expected + (includeRollover ? c.rollover : 0), Math.max(0, budget))
 }
 
 // Historical recurring average for a category, or 0 when there's no usable history
