@@ -106,7 +106,13 @@ export function summarizeBudgets(
     const spent = Math.max(0, expenses - income)
     const netRecurring = Math.max(0, recurring - income)
     const historical = historicalRecurringFor(historicalRecurring, b.category_id)
-    const upcomingRecurring = pacing ? Math.max(0, historical - netRecurring) : 0
+    // Bills still to come: the usual recurring amount for the part of the month
+    // that's left, beyond what's already posted. Pro-rated the same way pacing
+    // expects recurring spend, so it falls to 0 on the last day instead of
+    // expecting a whole month of bills that are no longer coming.
+    const upcomingRecurring = pacing
+      ? Math.max(0, historical - Math.max(netRecurring, historical * progress.fraction))
+      : 0
 
     const input: PacingInput = {
       baseBudget: Number(b.amount),
