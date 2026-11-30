@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 
 export async function calculateRolloverEfficient(
   supabase: SupabaseClient,
@@ -22,19 +23,27 @@ export async function calculateRolloverEfficient(
   const dateStart = `${oldest.year}-${String(oldest.month).padStart(2, '0')}-01`
   const yearsInRange = [...new Set(months.map((m) => m.year))]
 
-  const [budgetsResult, transactionsResult, categoriesResult] = await Promise.all([
+  // Transactions are paged: a 12-month window easily exceeds Supabase's
+  // 1000-row response cap, and a truncated list silently drops whole months
+  // of spending, which inflates rollover.
+  const [budgetsResult, allTransactions, categoriesResult] = await Promise.all([
     supabase
       .from('budgets')
       .select('category_id, amount, enable_rollover, month, year')
       .eq('user_id', userId)
       .in('year', yearsInRange),
-    supabase
-      .from('transactions')
-      .select('category_id, amount, transaction_type, hidden, date')
-      .eq('user_id', userId)
-      .gte('date', dateStart)
-      .lt('date', dateEnd)
-      .not('deleted', 'eq', true),
+    fetchAllRows<any>((from, to) =>
+      supabase
+        .from('transactions')
+        .select('category_id, amount, transaction_type, hidden, date')
+        .eq('user_id', userId)
+        .gte('date', dateStart)
+        .lt('date', dateEnd)
+        .not('deleted', 'eq', true)
+        .order('date')
+        .order('id')
+        .range(from, to)
+    ),
     supabase
       .from('categories')
       .select('id, is_rollover')
@@ -42,7 +51,6 @@ export async function calculateRolloverEfficient(
   ])
 
   const allBudgets = budgetsResult.data || []
-  const allTransactions = transactionsResult.data || []
 
   // Savings goals use the bank account model with FULL history (not the 12-month window)
   const savingsGoalCategoryIds = new Set(
@@ -131,13 +139,18 @@ export async function calculateRolloverEfficient(
         .select('category_id, amount, month, year')
         .eq('user_id', userId)
         .in('category_id', catIdsArray),
-      supabase
-        .from('transactions')
-        .select('category_id, amount, transaction_type, hidden, date')
-        .eq('user_id', userId)
-        .in('category_id', catIdsArray)
-        .lt('date', savingsDateEnd)
-        .not('deleted', 'eq', true),
+      fetchAllRows<any>((from, to) =>
+        supabase
+          .from('transactions')
+          .select('category_id, amount, transaction_type, hidden, date')
+          .eq('user_id', userId)
+          .in('category_id', catIdsArray)
+          .lt('date', savingsDateEnd)
+          .not('deleted', 'eq', true)
+          .order('date')
+          .order('id')
+          .range(from, to)
+      ).then((data) => ({ data })),
     ])
 
     for (const catId of savingsGoalCategoryIds) {
