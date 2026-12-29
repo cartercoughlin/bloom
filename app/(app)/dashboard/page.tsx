@@ -9,6 +9,7 @@ import { PullToRefresh } from "@/components/pull-to-refresh"
 import { SafeToSpend } from "@/components/dashboard/safe-to-spend"
 import { CategoriesAtRisk } from "@/components/dashboard/categories-at-risk"
 import { ReconnectBanks } from "@/components/dashboard/reconnect-banks"
+import { ChargeAlerts } from "@/components/dashboard/charge-alerts"
 import { NeedsCategorization } from "@/components/dashboard/needs-categorization"
 import { SubscriptionsCard } from "@/components/dashboard/subscriptions-card"
 import { useMonth } from "@/contexts/month-context"
@@ -262,6 +263,7 @@ export default function DashboardPage() {
           <SafeToSpend summary={summary} />
           <div className="space-y-4 md:space-y-6">
             <ReconnectBanks />
+            <ChargeAlerts />
             <CategoriesAtRisk summary={summary} />
             <NeedsCategorization
               count={data.uncategorizedCount}
