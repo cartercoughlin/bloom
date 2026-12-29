@@ -20,12 +20,16 @@ export async function POST() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const request: LinkTokenCreateRequest = {
+    // The installed Plaid SDK's types predate transactions.days_requested
+    const request: LinkTokenCreateRequest & { transactions: { days_requested: number } } = {
       user: {
         client_user_id: user.id,
       },
       client_name: 'Budget App',
       products: [Products.Transactions],
+      // Plaid keeps only 90 days of history unless asked for more, and the limit can't be
+      // raised once a bank is connected. 730 is the maximum; matches backfill-history.
+      transactions: { days_requested: 730 },
       country_codes: [CountryCode.Us],
       language: 'en',
     }
