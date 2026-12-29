@@ -15,7 +15,7 @@ If you have an existing database with data:
 
 ## Utility Scripts
 
-- **`update-sw-version.js`** - Auto-updates PWA cache version (runs on build)
+- **`update-sw-version.js`** - Auto-updates PWA cache version (runs on Vercel builds)
 
 ## Database Schema Summary
 
