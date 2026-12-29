@@ -7,6 +7,8 @@
 import { SupabaseClient } from '@supabase/supabase-js'
 import { calculateRolloverEfficient } from '@/lib/budget/calculate-rollover'
 import { calculateHistoricalRecurring } from '@/lib/budget/historical-recurring'
+import { plaidClient } from '@/lib/plaid'
+import { connectionMessage, healthFromError, healthFromItem } from '@/lib/connection-status'
 
 export interface DigestData {
   userName: string
@@ -41,6 +43,27 @@ export interface DigestData {
     type: 'debit' | 'credit'
   }>
   daysRemainingInMonth: number
+  bankNotices: Array<{ bank: string; message: string }>
+}
+
+// Give up on a slow bank check rather than hold up the email
+const BANK_CHECK_TIMEOUT_MS = 5_000
+
+// Banks whose access has expired or is about to
+async function getBankNotices(supabase: SupabaseClient, userId: string): Promise<DigestData['bankNotices']> {
+  const { data: items } = await supabase
+    .from('plaid_items')
+    .select('access_token, account_name, institution_name')
+    .eq('user_id', userId)
+
+  const notices = await Promise.all((items || []).map(async item => {
+    const health = await plaidClient
+      .itemGet({ access_token: item.access_token }, { timeout: BANK_CHECK_TIMEOUT_MS })
+      .then(res => healthFromItem(res.data.item), healthFromError)
+    const message = connectionMessage(health)
+    return message ? [{ bank: item.institution_name || item.account_name || 'Bank account', message }] : []
+  }))
+  return notices.flat()
 }
 
 export async function generateDigestData(
@@ -247,7 +270,8 @@ export async function generateDigestData(
       },
       categoryBreakdown,
       recentTransactions,
-      daysRemainingInMonth
+      daysRemainingInMonth,
+      bankNotices: await getBankNotices(supabase, userId)
     }
   } catch (error) {
     console.error('Error generating digest data:', error)

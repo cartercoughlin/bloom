@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import { PrivateAmount } from './private-amount'
 import { useRouter } from 'next/navigation'
 import { cache, isBrowserOnly } from '@/lib/capacitor'
+import { connectionMessage, needsReconnect, type ConnectionHealth } from '@/lib/connection-status'
 import { useAppData } from '@/contexts/app-data-context'
 
 interface ConnectedAccount {
@@ -27,6 +28,7 @@ interface ConnectedAccount {
   total_balance: number
   account_count: number
   last_balance_update: string | null
+  connection: ConnectionHealth
 }
 
 export function ConnectedAccounts() {
@@ -280,6 +282,22 @@ export function ConnectedAccounts() {
     toast.success('Account synced and ready!')
   }
 
+  const handleReconnected = async () => {
+    toast.success('Bank reconnected. Syncing data...')
+    try {
+      const response = await fetch('/api/sync-transactions', { method: 'POST' })
+      const result = await response.json()
+      if (!result.success) throw new Error(result.error || result.message)
+      toast.success('Bank synced')
+    } catch (error) {
+      console.error('Error syncing after reconnect:', error)
+      toast.error('Reconnected, but not every bank synced. Bloom will try again tonight.')
+    }
+    appData.markStale()
+    router.refresh()
+    await loadAccounts()
+  }
+
   if (loading) {
     return <div>Loading accounts...</div>
   }
@@ -339,6 +357,13 @@ export function ConnectedAccounts() {
                     </AlertDialogContent>
                   </AlertDialog>
                 </div>
+
+                {needsReconnect(account.connection?.status) && (
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm text-amber-700 dark:text-amber-400">{connectionMessage(account.connection)}</p>
+                    <PlaidLink connectionId={account.id} onSuccess={handleReconnected} />
+                  </div>
+                )}
 
                 {showManualControls && (
                   <div className="flex gap-6 text-sm">

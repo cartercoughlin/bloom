@@ -37,6 +37,7 @@ interface DigestData {
     type: 'debit' | 'credit'
   }>
   daysRemainingInMonth: number
+  bankNotices: Array<{ bank: string; message: string }>
 }
 
 export function generateBudgetDigestHTML(data: DigestData): string {
@@ -46,7 +47,8 @@ export function generateBudgetDigestHTML(data: DigestData): string {
     budgetProgress,
     categoryBreakdown,
     recentTransactions,
-    daysRemainingInMonth
+    daysRemainingInMonth,
+    bankNotices
   } = data
 
   const formatCurrency = (amount: number) => {
@@ -267,6 +269,11 @@ export function generateBudgetDigestHTML(data: DigestData): string {
       <div class="greeting">
         Good morning${userName ? `, ${userName}` : ''}! 👋
       </div>
+
+      ${bankNotices.map(({ bank, message }) => `
+      <p style="margin: 0 0 16px 0; padding: 12px 16px; font-size: 14px; color: #92400e; background-color: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px;">
+        <strong>${bank}</strong>: ${message} Open Accounts in Bloom.
+      </p>`).join('')}
 
       <!-- Budget Overview -->
       <div class="budget-overview">

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { plaidClient } from '@/lib/plaid'
+import { healthFromError, healthFromItem, type ConnectionHealth } from '@/lib/connection-status'
 
 // Force dynamic rendering - don't cache
 export const dynamic = 'force-dynamic'
@@ -40,11 +41,13 @@ export async function GET() {
         let totalBalance = 0
         let accountCount = 0
         let lastBalanceUpdate: string | null = null
+        let connection: ConnectionHealth
 
         try {
           // Get account IDs from Plaid API
           const response = await plaidClient.accountsGet({ access_token: item.access_token })
           const accountIds = response.data.accounts.map(acc => acc.account_id)
+          connection = healthFromItem(response.data.item)
 
           // Filter balances that belong to this plaid item
           const itemBalances = (allBalances || []).filter(
@@ -63,6 +66,7 @@ export async function GET() {
           }
         } catch (err) {
           console.error(`Error fetching accounts for ${item.institution_name}:`, err)
+          connection = healthFromError(err)
         }
 
         return {
@@ -76,7 +80,8 @@ export async function GET() {
           updated_at: item.updated_at,
           total_balance: totalBalance,
           account_count: accountCount,
-          last_balance_update: lastBalanceUpdate
+          last_balance_update: lastBalanceUpdate,
+          connection
         }
       })
     )

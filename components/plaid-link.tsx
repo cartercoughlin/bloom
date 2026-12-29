@@ -6,6 +6,8 @@ import { toast } from 'sonner'
 
 interface PlaidLinkProps {
   onSuccess?: () => void
+  // Renew this existing connection (plaid_items.id) instead of adding a new bank
+  connectionId?: string
 }
 
 declare global {
@@ -19,22 +21,29 @@ declare global {
   }
 }
 
-export function PlaidLink({ onSuccess }: PlaidLinkProps) {
+// Shared by every button on the page; Plaid's script should only be loaded once
+let plaidScript: Promise<void> | undefined
+function loadPlaidScript() {
+  if (window.Plaid) return Promise.resolve()
+  plaidScript ??= new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js'
+    script.onload = () => resolve()
+    script.onerror = () => {
+      plaidScript = undefined
+      reject(new Error('Plaid script failed to load'))
+    }
+    document.head.appendChild(script)
+  })
+  return plaidScript
+}
+
+export function PlaidLink({ onSuccess, connectionId }: PlaidLinkProps) {
   const [loading, setLoading] = useState(false)
   const [plaidLoaded, setPlaidLoaded] = useState(false)
 
   useEffect(() => {
-    // Load Plaid Link script
-    const script = document.createElement('script')
-    script.src = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js'
-    script.onload = () => setPlaidLoaded(true)
-    document.head.appendChild(script)
-
-    return () => {
-      if (document.head.contains(script)) {
-        document.head.removeChild(script)
-      }
-    }
+    loadPlaidScript().then(() => setPlaidLoaded(true), () => toast.error('Plaid could not be loaded'))
   }, [])
 
   const createLinkToken = async () => {
@@ -43,6 +52,8 @@ export function PlaidLink({ onSuccess }: PlaidLinkProps) {
       
       const response = await fetch('/api/plaid/link-token', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ connectionId }),
       })
 
       if (!response.ok) {
@@ -72,6 +83,13 @@ export function PlaidLink({ onSuccess }: PlaidLinkProps) {
     const handler = window.Plaid.create({
       token,
       onSuccess: async (public_token: string) => {
+        // A renewed connection keeps its access token, so there's nothing to exchange
+        if (connectionId) {
+          setLoading(false)
+          onSuccess?.()
+          return
+        }
+
         try {
           const response = await fetch('/api/plaid/exchange-token', {
             method: 'POST',
@@ -110,9 +128,10 @@ export function PlaidLink({ onSuccess }: PlaidLinkProps) {
     <Button
       onClick={createLinkToken}
       disabled={loading || !plaidLoaded}
-      className="w-full sm:w-auto"
+      size={connectionId ? 'sm' : 'default'}
+      className={connectionId ? undefined : 'w-full sm:w-auto'}
     >
-      {loading ? 'Connecting...' : 'Connect Bank Account'}
+      {loading ? 'Connecting...' : connectionId ? 'Reconnect' : 'Connect Bank Account'}
     </Button>
   )
 }

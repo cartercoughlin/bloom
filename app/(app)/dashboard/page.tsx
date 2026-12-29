@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { PullToRefresh } from "@/components/pull-to-refresh"
 import { SafeToSpend } from "@/components/dashboard/safe-to-spend"
 import { CategoriesAtRisk } from "@/components/dashboard/categories-at-risk"
+import { ReconnectBanks } from "@/components/dashboard/reconnect-banks"
 import { NeedsCategorization } from "@/components/dashboard/needs-categorization"
 import { SubscriptionsCard } from "@/components/dashboard/subscriptions-card"
 import { useMonth } from "@/contexts/month-context"
@@ -260,6 +261,7 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
           <SafeToSpend summary={summary} />
           <div className="space-y-4 md:space-y-6">
+            <ReconnectBanks />
             <CategoriesAtRisk summary={summary} />
             <NeedsCategorization
               count={data.uncategorizedCount}
