@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { fetchAllRows } from "@/lib/supabase/fetch-all"
+import { detectChargeAlerts, type AlertTransaction } from "@/lib/charge-alerts"
 import {
   buildSubscriptionViews,
   CADENCES,
@@ -9,7 +10,6 @@ import {
   LOOKBACK_DAYS,
   MIGRATION_HINT,
   type SubscriptionDecision,
-  type SubscriptionTransaction,
 } from "@/lib/subscriptions"
 
 const STATUSES = ["tracked", "cancelled", "ignored"]
@@ -26,7 +26,7 @@ export async function GET() {
     const since = new Date(Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
     const [transactions, decisionsResult] = await Promise.all([
-      fetchAllRows<SubscriptionTransaction>((from, to) =>
+      fetchAllRows<AlertTransaction>((from, to) =>
         supabase
           .from("transactions")
           // `*` so plaid_details and personal_finance_category are used once their migrations have run
@@ -55,7 +55,8 @@ export async function GET() {
     }
 
     const subscriptions = buildSubscriptionViews(detectStreams(transactions), decisions)
-    return NextResponse.json({ subscriptions, needsMigration })
+    const alerts = detectChargeAlerts(transactions, decisions)
+    return NextResponse.json({ subscriptions, alerts, needsMigration })
   } catch (error) {
     console.error("Subscriptions GET error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

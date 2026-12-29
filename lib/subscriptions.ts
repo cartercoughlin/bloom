@@ -5,6 +5,8 @@
 // the user's decisions about a detected stream: track it, mark it cancelled,
 // or dismiss it as not a subscription.
 
+import type { ChargeAlert } from "@/lib/charge-alerts"
+
 export type Cadence = "weekly" | "biweekly" | "monthly" | "quarterly" | "semiannual" | "annual"
 export type SubscriptionStatus = "tracked" | "cancelled" | "ignored"
 
@@ -116,9 +118,9 @@ const AMOUNT_TOLERANCE = 0.2
 const MIN_CONFIDENCE = 0.6
 
 // Transfers, loan and card payments, and income recur but aren't subscriptions
-const EXCLUDED_CATEGORIES = new Set(["TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS", "INCOME", "BANK_FEES"])
+export const EXCLUDED_CATEGORIES = new Set(["TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS", "INCOME", "BANK_FEES"])
 // Categories where regular spending is usually habit, not a subscription
-const HABIT_CATEGORIES = new Set(["FOOD_AND_DRINK", "TRANSPORTATION", "TRAVEL", "GENERAL_MERCHANDISE"])
+export const HABIT_CATEGORIES = new Set(["FOOD_AND_DRINK", "TRANSPORTATION", "TRAVEL", "GENERAL_MERCHANDISE"])
 // Categories where subscriptions are common
 const SUBSCRIPTION_CATEGORIES = new Set(["ENTERTAINMENT", "GENERAL_SERVICES", "RENT_AND_UTILITIES", "PERSONAL_CARE", "MEDICAL"])
 // Generic descriptions that would lump unrelated charges together
@@ -367,6 +369,7 @@ function toView(stream: DetectedStream | null, decision: SubscriptionDecision | 
 
 export interface SubscriptionsData {
   subscriptions: SubscriptionView[]
+  alerts: ChargeAlert[] // see lib/charge-alerts.ts
   needsMigration: boolean
 }
 
