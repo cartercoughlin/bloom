@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils"
 import { TagChips, TagPicker } from "./tag-picker"
 import { MIGRATION_HINT, type Tag } from "@/lib/tags"
 import { haptics } from "@/lib/capacitor"
+import type { TransactionFilters } from "@/lib/transaction-search"
 import {
   Category,
   Transaction,
@@ -32,6 +33,10 @@ export type { Category, Transaction } from "@/lib/transaction-display"
 
 interface TransactionsTableProps {
   transactions: Transaction[]
+  // Called when the search or filters settle, with null when none are on
+  onFiltersChange: (filters: TransactionFilters | null) => void
+  // Progress of looking for matches older than the recent transactions
+  olderStatus: "idle" | "loading" | "failed"
   categories: Category[]
   onTransactionsChange: (updater: (transactions: Transaction[]) => Transaction[]) => void
   onCategoriesChange: (updater: (categories: Category[]) => Category[]) => void
@@ -64,6 +69,8 @@ async function bulkUpdate(transactionIds: string[], updates: { categoryId?: stri
 
 export function TransactionsTable({
   transactions,
+  onFiltersChange,
+  olderStatus,
   categories,
   onTransactionsChange,
   onCategoriesChange,
@@ -164,6 +171,30 @@ export function TransactionsTable({
       return true
     })
   }, [transactions, categoriesById, tagsById, searchTerm, categoryFilter, tagFilter, typeFilter, dateFrom, dateTo, amountMin, amountMax, showHidden])
+
+  // Hidden transactions aren't a filter here: they only show up among other results
+  const isFiltering = !!(searchTerm.trim() || categoryFilter !== "all" || tagFilter !== "all" || typeFilter !== "all" ||
+    dateFrom || dateTo || amountMin || amountMax)
+  const hasTransactions = transactions.length > 0
+  useEffect(() => {
+    if (!hasTransactions) return
+    if (!isFiltering) {
+      onFiltersChange(null)
+      return
+    }
+    // Wait for a pause in typing
+    const timer = setTimeout(() => onFiltersChange({
+      search: searchTerm,
+      categoryId: categoryFilter,
+      tagId: tagFilter,
+      type: typeFilter,
+      dateFrom: dateFrom ? format(dateFrom, "yyyy-MM-dd") : null,
+      dateTo: dateTo ? format(dateTo, "yyyy-MM-dd") : null,
+      amountMin: amountMin ? parseFloat(amountMin) : null,
+      amountMax: amountMax ? parseFloat(amountMax) : null,
+    }), 300)
+    return () => clearTimeout(timer)
+  }, [hasTransactions, isFiltering, searchTerm, categoryFilter, tagFilter, typeFilter, dateFrom, dateTo, amountMin, amountMax, onFiltersChange])
 
   const uncategorizedTransactions = useMemo(
     () => filteredTransactions.filter(tx => !tx.category_id && !tx.hidden),
@@ -473,7 +504,9 @@ export function TransactionsTable({
 
         <div className="flex items-center justify-between mt-2">
           <p className="text-xs text-muted-foreground">
-            {filteredTransactions.length} of {transactions.length}
+            {isFiltering ? `${filteredTransactions.length} found` : `${filteredTransactions.length} of ${transactions.length}`}
+            {olderStatus === "loading" && " · Searching older transactions..."}
+            {olderStatus === "failed" && " · Couldn't search older transactions"}
           </p>
           {hasActiveFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters} className="text-xs h-6 px-2">
@@ -679,7 +712,7 @@ export function TransactionsTable({
 
           {groupedTransactions.length === 0 && uncategorizedTransactions.length === 0 && (
             <div className="text-center py-8">
-              <p className="text-muted-foreground">No transactions found</p>
+              <p className="text-muted-foreground">{olderStatus === "loading" ? "Searching..." : "No transactions found"}</p>
             </div>
           )}
         </div>
