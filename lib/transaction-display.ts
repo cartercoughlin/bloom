@@ -34,6 +34,7 @@ export interface Transaction {
   category_id?: string | null
   hidden?: boolean
   recurring?: boolean
+  notes?: string | null
   merchant_name?: string | null
   logo_url?: string | null
   website?: string | null
@@ -48,6 +49,8 @@ export interface Transaction {
     icon?: string
   } | null
 }
+
+export const MAX_NOTE_LENGTH = 1000
 
 export interface Category {
   id: string
