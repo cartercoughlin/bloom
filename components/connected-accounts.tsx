@@ -31,11 +31,19 @@ interface ConnectedAccount {
   connection: ConnectionHealth
 }
 
+const RECONNECTED_MESSAGES = {
+  syncing: 'Reconnected. Getting new charges...',
+  synced: 'Reconnected. The newest charges can take up to a day to appear.',
+  failed: "Reconnected, but not every bank synced. Bloom will try again tonight.",
+}
+
 export function ConnectedAccounts() {
   const [accounts, setAccounts] = useState<ConnectedAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshingBalances, setRefreshingBalances] = useState(false)
   const [showManualControls, setShowManualControls] = useState(false)
+  // Connections renewed on this visit, so the row can say so while the sync runs and after
+  const [reconnected, setReconnected] = useState<Record<string, 'syncing' | 'synced' | 'failed'>>({})
   const router = useRouter()
   const appData = useAppData()
 
@@ -282,17 +290,18 @@ export function ConnectedAccounts() {
     toast.success('Account synced and ready!')
   }
 
-  const handleReconnected = async () => {
-    toast.success('Bank reconnected. Syncing data...')
+  const handleReconnected = async (id: string) => {
+    setReconnected(prev => ({ ...prev, [id]: 'syncing' }))
+    let synced = false
     try {
       const response = await fetch('/api/sync-transactions', { method: 'POST' })
       const result = await response.json()
       if (!result.success) throw new Error(result.error || result.message)
-      toast.success('Bank synced')
+      synced = true
     } catch (error) {
       console.error('Error syncing after reconnect:', error)
-      toast.error('Reconnected, but not every bank synced. Bloom will try again tonight.')
     }
+    setReconnected(prev => ({ ...prev, [id]: synced ? 'synced' : 'failed' }))
     appData.markStale()
     router.refresh()
     await loadAccounts()
@@ -325,6 +334,9 @@ export function ConnectedAccounts() {
                     <p className="font-medium">{account.institution_name || account.account_name || 'Bank Account'}</p>
                     <p className="text-sm text-muted-foreground">
                       Connected {new Date(account.created_at).toLocaleDateString()}
+                      {account.connection?.status === 'ok' && account.connection.expiresAt && (
+                        <> · Access until {new Date(account.connection.expiresAt).toLocaleDateString()}</>
+                      )}
                     </p>
                     {account.account_count > 0 && (
                       <p className="mt-1 text-sm font-medium text-green-600">
@@ -358,10 +370,14 @@ export function ConnectedAccounts() {
                   </AlertDialog>
                 </div>
 
-                {needsReconnect(account.connection?.status) && (
+                {reconnected[account.id] ? (
+                  <p role="status" className={`text-sm ${reconnected[account.id] === 'failed' ? 'text-amber-700 dark:text-amber-400' : 'text-green-600'}`}>
+                    {RECONNECTED_MESSAGES[reconnected[account.id]]}
+                  </p>
+                ) : needsReconnect(account.connection?.status) && (
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-sm text-amber-700 dark:text-amber-400">{connectionMessage(account.connection)}</p>
-                    <PlaidLink connectionId={account.id} onSuccess={handleReconnected} />
+                    <PlaidLink connectionId={account.id} onSuccess={() => handleReconnected(account.id)} />
                   </div>
                 )}
 
