@@ -85,8 +85,8 @@ export async function POST() {
           syncBalances: false // Never sync balances during transaction sync
         })
 
-        // Always collect account IDs, even if sync failed
-        // This prevents cleanup from deleting transactions when there's a sync error
+        // Missing when the bank couldn't be reached (e.g. an expired login), so
+        // the cleanup below only runs when every connection synced
         if (result.accountIds) {
           allCurrentAccountIds = [...allCurrentAccountIds, ...result.accountIds]
         }
@@ -105,8 +105,12 @@ export async function POST() {
       }
     }
 
-    // Clean up old accounts and transactions that are no longer in ANY active Plaid connection
-    if (allCurrentAccountIds.length > 0) {
+    // Clean up old accounts and transactions that are no longer in ANY active Plaid connection.
+    // If any connection failed, its accounts are missing from allCurrentAccountIds and would
+    // look disconnected, so skip the cleanup rather than delete their history.
+    if (errors.length > 0) {
+      console.warn('Skipping old account cleanup: not every connection synced')
+    } else if (allCurrentAccountIds.length > 0) {
       console.log('Cleaning up old accounts. Current account IDs:', allCurrentAccountIds)
 
       // Get all Plaid accounts for this user
