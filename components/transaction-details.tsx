@@ -1,6 +1,8 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
@@ -13,6 +15,7 @@ import type { Tag } from "@/lib/tags"
 import { useIsMobile } from "@/hooks/use-mobile"
 import {
   Category,
+  MAX_NOTE_LENGTH,
   Transaction,
   accountLabel,
   displayName,
@@ -34,6 +37,7 @@ interface TransactionDetailsProps {
   tags: Tag[]
   onTagsChange: (tx: Transaction, change: { add: string[]; remove: string[] }) => void
   onTagCreated: (tag: Tag) => void
+  onNotesChange: (tx: Transaction, notes: string) => void
 }
 
 // Bottom sheet on phones, centered dialog on larger screens
@@ -84,6 +88,7 @@ function DetailsBody({
   tags,
   onTagsChange,
   onTagCreated,
+  onNotesChange,
 }: TransactionDetailsProps & { transaction: Transaction }) {
   const details = tx.plaid_details
   const date = parseLocalDate(tx.date)
@@ -135,6 +140,8 @@ function DetailsBody({
           />
         </div>
       </div>
+
+      <NoteField key={tx.id} transaction={tx} onSave={onNotesChange} />
 
       {/* Grouped info list */}
       <dl className="rounded-xl bg-muted/50 divide-y divide-border/60 text-sm">
@@ -227,6 +234,30 @@ function DetailsBody({
         </AlertDialog>
       </div>
     </div>
+  )
+}
+
+// Saves when you leave the field or close the details
+function NoteField({ transaction, onSave }: { transaction: Transaction; onSave: (tx: Transaction, notes: string) => void }) {
+  const [draft, setDraft] = useState(transaction.notes || "")
+  const save = () => {
+    const notes = draft.trim()
+    if (notes !== (transaction.notes || "")) onSave(transaction, notes)
+  }
+  const saveRef = useRef(save)
+  saveRef.current = save
+  // Closing the sheet removes the field without a blur
+  useEffect(() => () => saveRef.current(), [])
+
+  return (
+    <Textarea
+      aria-label="Note"
+      placeholder="Add a note"
+      value={draft}
+      maxLength={MAX_NOTE_LENGTH}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={save}
+    />
   )
 }
 

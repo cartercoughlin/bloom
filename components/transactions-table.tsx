@@ -135,7 +135,7 @@ export function TransactionsTable({
       if (search) {
         const categoryName = tx.category_id ? categoriesById.get(tx.category_id)?.name : ""
         const tagNames = (tx.tag_ids || []).map(id => tagsById.get(id)?.name)
-        const haystack = [tx.description, tx.merchant_name, tx.bank, tx.account_name, categoryName, tx.plaid_details?.location?.city, ...tagNames]
+        const haystack = [tx.description, tx.merchant_name, tx.bank, tx.account_name, tx.notes, categoryName, tx.plaid_details?.location?.city, ...tagNames]
           .filter(Boolean)
           .join(" ")
           .toLowerCase()
@@ -318,6 +318,26 @@ export function TransactionsTable({
     }
   }
 
+  const handleNotesChange = async (tx: Transaction, notes: string) => {
+    const idSet = new Set([tx.id])
+    applyLocal(idSet, t => ({ ...t, notes: notes || null }))
+    try {
+      const response = await fetch(`/api/transactions/${tx.id}/notes`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notes }),
+      })
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error)
+    } catch {
+      applyLocal(idSet, t => ({ ...t, notes: tx.notes }))
+      // Offer the text again; the field may already be closed
+      toast.error("Couldn't save your note", {
+        duration: 10000,
+        action: { label: "Try again", onClick: () => handleNotesChange(tx, notes) },
+      })
+    }
+  }
+
   const handleDeleteTransaction = async (transactionId: string) => {
     try {
       const response = await fetch(`/api/transactions/${transactionId}`, { method: "DELETE" })
@@ -413,7 +433,7 @@ export function TransactionsTable({
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
-              placeholder="Search merchant, bank, or category"
+              placeholder="Search merchant, category, or note"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="h-8 pl-8 pr-8 text-sm"
@@ -729,6 +749,7 @@ export function TransactionsTable({
         tags={tags}
         onTagsChange={(tx, change) => applyTags([tx.id], change)}
         onTagCreated={handleTagCreated}
+        onNotesChange={handleNotesChange}
       />
     </div>
   )
@@ -806,6 +827,7 @@ function TransactionRow({
           {tx.hidden && <EyeOff className="h-3 w-3 flex-shrink-0" aria-label="Hidden" />}
           <span className="truncate">{meta}</span>
         </div>
+        {tx.notes && <p className="mt-0.5 text-xs truncate">{tx.notes}</p>}
 
         {!selectMode && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
